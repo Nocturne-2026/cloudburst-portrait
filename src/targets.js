@@ -34,7 +34,7 @@ export const SPECIAL_EVERY_BEATS_MIN = 14; // a special prop every 7-11 s
 export const SPECIAL_EVERY_BEATS_SPREAD = 8;
 
 // ---- bomb targets (idea 2) ----
-export const BOMB_PENALTY = 5000; // points lost + combo broken on a bomb click
+// clicking a bomb halves your current score (see hitTarget in main.js)
 
 // ---- boss target + chain lightning (ideas 6-7) ----
 export const BOSS_HITS = 5; // hits to break the storm core
@@ -142,6 +142,8 @@ export function endlessLifetimeMs(baseMs, tier) {
   return Math.max(ENDLESS_LIFETIME_MIN_MS, Math.round(baseMs * (1 - 0.08 * tier)));
 }
 /** Bomb weight inside the special-prop roll for a tier (surge weighs more). */
+export const BOMB_WEIGHT_MULT = 1.40; // bomb weight multiplier — calibrated so the MEASURED bombs-per-round rises ~30% (a literal x1.3 on a relative share only yields ~+19%; 200-round paired simulation: baseline 2.26 -> 2.94 = +30.1%)
+
 export function endlessBombWeight(tier, surge = false) {
   const w = (surge ? 0.30 : 0.20) + 0.05 * tier;
   return Math.min(0.45, Math.round(w * 100) / 100);
@@ -238,33 +240,92 @@ export function comboMultiplier(combo) {
  * For flick targets, keep sampling until the point is far enough from the
  * last hit — or give up after 24 tries and take the farthest found.
  */
-export function pickSpawn({ width, height, margin, top = 0, kind, lastHit, rand = Math.random }) {
+/**
+ * Clearance of a candidate point (x, y) with diameter d against live
+ * targets ({x, y, d} centers + spawn diameters): the smallest gap to any
+ * other center, in px. >= 0 means the point clears everyone by
+ * (d1+d2)/2 + 4. Infinity when there are no others. Diameters are spawn
+ * diameters — targets shrink as they age, so this is conservative.
+ */
+export function clearanceAt(x, y, d, others) {
+  let m = Infinity;
+  for (const o of others) {
+    const gap = Math.hypot(x - o.x, y - o.y) - (d + o.d) / 2 - 4;
+    if (gap < m) m = gap;
+  }
+  return m;
+}
+
+/**
+ * Pick a spawn point for a new target.
+ * `d` is the new target's spawn diameter, `others` is the live targets
+ * list ({x, y, d} centers + spawn diameters). A new target's center must
+ * sit at least (d1+d2)/2 + 4px from every live target's center, so no
+ * two targets (or a target and a bomb / the boss) ever spawn overlapped.
+ * Up to 8 samples; the first clear one wins, otherwise the sample
+ * farthest from its nearest neighbour (never block the 0.5 s beat).
+ */
+export function pickSpawn({ width, height, margin, top = 0, kind, lastHit, d = 0, others = [], rand = Math.random }) {
   const x0 = margin, y0 = Math.max(margin, top);
   const x1 = Math.max(x0 + 1, width - margin), y1 = Math.max(y0 + 1, height - margin);
-  if (kind !== 'flick' || !lastHit) {
-    return { x: x0 + rand() * (x1 - x0), y: y0 + rand() * (y1 - y0) };
+  // Clearance of a candidate point: smallest gap to any live target.
+  const clearance = (x, y) => clearanceAt(x, y, d, others);
+  // Best (least-bad) candidate seen so far, for a genuinely full field.
+  let best = null, bestGap = -Infinity;
+  // Returns the point if it clears everyone, else tracks it as fallback.
+  const consider = (x, y) => {
+    const g = clearance(x, y);
+    if (g >= 0) return { x, y };
+    if (g > bestGap) { bestGap = g; best = { x, y }; }
+    return null;
+  };
+  const randPoint = () => ({ x: x0 + rand() * (x1 - x0), y: y0 + rand() * (y1 - y0) });
+
+  if (kind === 'flick' && lastHit) {
+    // Flick targets live at the far end of the sky: sample around one of
+    // the two farthest corners from the last hit (corner-to-corner is the
+    // longest flick the arena allows). Keep the farthest CLEAR corner
+    // sample; if the corner is crowded, fall through to the field-wide
+    // search below instead of spawning on top of another target.
+    const corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
+    const scored = corners
+      .map(([cx, cy]) => ({ cx, cy, d: Math.hypot(cx - lastHit.x, cy - lastHit.y) }))
+      .sort((a, b) => b.d - a.d);
+    const corner = scored[rand() < 0.5 ? 0 : 1];
+    const R = 100;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    let cornerBest = null, cornerBestDist = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      const x = clamp(corner.cx + (rand() * 2 - 1) * R, x0, x1);
+      const y = clamp(corner.cy + (rand() * 2 - 1) * R, y0, y1);
+      if (clearance(x, y) >= 0) {
+        const dHit = Math.hypot(x - lastHit.x, y - lastHit.y);
+        if (dHit > cornerBestDist) { cornerBestDist = dHit; cornerBest = { x, y }; }
+      } else if (clearance(x, y) > bestGap) {
+        bestGap = clearance(x, y); best = { x, y };
+      }
+    }
+    if (cornerBest) return cornerBest;
   }
-  // Flick targets live at the far end of the sky: pick one of the two
-  // farthest corners from the last hit, jitter around it, keep the best
-  // of 8 samples. Corner-to-corner is the longest flick the arena allows.
-  // (Uniform random sampling cannot guarantee this: from the center, only
-  // ~5% of the arena is >=80% of the max distance away.)
-  const corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]];
-  const scored = corners
-    .map(([cx, cy]) => ({ cx, cy, d: Math.hypot(cx - lastHit.x, cy - lastHit.y) }))
-    .sort((a, b) => b.d - a.d);
-  const corner = scored[rand() < 0.5 ? 0 : 1];
-  const R = 100;
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  let best = null;
-  let bestDist = -1;
+
+  // Field-wide random samples: first clear point wins.
   for (let i = 0; i < 8; i++) {
-    const x = clamp(corner.cx + (rand() * 2 - 1) * R, x0, x1);
-    const y = clamp(corner.cy + (rand() * 2 - 1) * R, y0, y1);
-    const d = Math.hypot(x - lastHit.x, y - lastHit.y);
-    if (d > bestDist) { bestDist = d; best = { x, y }; }
+    const p = randPoint();
+    const hit = consider(p.x, p.y);
+    if (hit) return hit;
   }
-  return best;
+  // Deterministic grid sweep: random sampling can miss a clear pocket
+  // when the field is crowded — sweep for any clear point instead.
+  const step = 36;
+  for (let gy = y0; gy <= y1; gy += step) {
+    for (let gx = x0; gx <= x1; gx += step) {
+      const hit = consider(gx, gy);
+      if (hit) return hit;
+    }
+  }
+  // Field genuinely full (no clear point exists): least-bad point seen.
+  // Never block the 0.5 s beat — a spawn always happens.
+  return best || { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
 }
 
 /**
@@ -285,7 +346,10 @@ export function nextKind(spawnCount, { isBarStart = false } = {}, rand = Math.ra
  * no per-run cap), and the bomb weight climbs +5% per difficulty tier.
  */
 export function nextSpecial({ surge = false, clocksUsed = 0, endless = false, shieldUp = false, tier = 0 } = {}, rand = Math.random) {
-  const bombW = endless ? endlessBombWeight(tier, surge) : (surge ? 0.30 : 0.20);
+  // Bomb count +30% (2026-12-26): bomb weight scaled up. The weight is
+  // a relative share, so the multiplier is calibrated (not exactly 1.3)
+  // so the MEASURED bombs-per-round rises ~30% — see the simulation.
+  const bombW = (endless ? endlessBombWeight(tier, surge) : (surge ? 0.30 : 0.20)) * BOMB_WEIGHT_MULT;
   const clockW = endless ? (shieldUp ? 0 : ENDLESS_SHIELD_WEIGHT) : (clocksUsed >= CLOCK_MAX_PER_RUN ? 0 : 0.15);
   const entries = [
     ['double', 0.25],

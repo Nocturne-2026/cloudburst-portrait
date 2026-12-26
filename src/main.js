@@ -23,7 +23,7 @@ import {
   ROUND_SECONDS, SURGE_SECONDS, MAX_ALIVE, MAX_ALIVE_SURGE, COMBO_WINDOW_MS,
   SPAWN_BEATS_NORMAL, SPAWN_BEATS_SURGE, BUFF_MS, CLOCK_SECONDS,
   SPECIAL_EVERY_BEATS_MIN, SPECIAL_EVERY_BEATS_SPREAD,
-  BOMB_PENALTY, BOSS_HITS, BOSS_BREAK_BONUS, CHAIN_MILESTONES,
+  BOSS_HITS, BOSS_BREAK_BONUS, CHAIN_MILESTONES,
   CHAIN_MAX_TARGETS, RANKS, ENDLESS_RANKS, rankFor, pointsToNext,
   ENDLESS_BOSS_EVERY_SEC, ENDLESS_BOSS_HITS,
   ENDLESS_LIVES_START, ENDLESS_LIVES_MAX,
@@ -33,7 +33,7 @@ import {
   endlessLifetimeMs,
   mulberry32, seedFromDate, dailyLabel,
   targetLifetimeMs, targetSizePx,
-  scoreHit, comboMultiplier, pickSpawn, nextKind, nextSpecial, isBuffKind,
+  scoreHit, comboMultiplier, pickSpawn, clearanceAt, nextKind, nextSpecial, isBuffKind,
 } from './targets.js';
 import { getBoard, bestScore, qualifies, addEntry, boardHTML, getEndlessBest, saveEndlessBest } from './leaderboard.js';
 
@@ -438,10 +438,8 @@ function spawnTarget(kindOverride = null, posOverride = null) {
   // (36px ring + 8px gap), so the core spawns a full ring-height lower.
   const floor = hudFloorPx();
   const topMin = floor > 0 ? floor + (kind === 'boss' ? 122 : 60) : margin;
-  const pos = posOverride || pickSpawn({
-    width: rect.width - SAFE_RIGHT_PX, height: rect.height, margin,
-    top: topMin, kind, lastHit: stats.lastHitPos, rand: rng,
-  });
+  // Diameter first: pickSpawn needs it for the no-overlap check (a new
+  // target's center must clear every live target by (d1+d2)/2 + 4px).
   // Frenzy: new targets spawn bigger and slower.
   let diameter = targetSizePx(kind, rng);
   if (buffActive('frenzy') && (kind === 'normal' || kind === 'flick')) diameter = Math.round(diameter * 1.3);
@@ -450,6 +448,17 @@ function spawnTarget(kindOverride = null, posOverride = null) {
   if (isEndless() && (kind === 'normal' || kind === 'flick')) {
     diameter = Math.max(44, Math.round(diameter * (1 - 0.03 * tier)));
   }
+  const pos = (() => {
+    if (!posOverride) return null;
+    // A supplied position (surprise gold rain) still has to clear the
+    // live targets — if it doesn't, fall through to pickSpawn below.
+    const others = [...targets.values()].map((t) => ({ x: t.x, y: t.y, d: t.diameter }));
+    return clearanceAt(posOverride.x, posOverride.y, diameter, others) >= 0 ? posOverride : null;
+  })() || pickSpawn({
+    width: rect.width - SAFE_RIGHT_PX, height: rect.height, margin,
+    top: topMin, kind, lastHit: stats.lastHitPos, rand: rng,
+    d: diameter, others: [...targets.values()].map((t) => ({ x: t.x, y: t.y, d: t.diameter })),
+  });
   let lifetime = targetLifetimeMs(kind, rng);
   // Lifetimes are whole beats (120 BPM: 1 beat = 500 ms), so a target
   // shrinks and vanishes exactly on a beat. Small = 3 beats, big = 4.
@@ -575,15 +584,33 @@ function demoSpawnPos() {
   const { zones, width } = demoZones();
   const usable = zones.filter((z) => z.y1 - z.y0 >= 24);
   if (!usable.length) return null;
-  const total = usable.reduce((a, z) => a + (z.y1 - z.y0), 0);
-  let roll = Math.random() * total;
-  let zone = usable[0];
-  for (const z of usable) { roll -= (z.y1 - z.y0); if (roll <= 0) { zone = z; break; } }
-  const m = 48; // >= max demo radius (42) + a little air
-  const x = m + Math.random() * Math.max(1, width - 2 * m);
-  const y0 = Math.min(zone.y0 + m, zone.y1 - 8);
-  const y1 = Math.max(zone.y1 - m, zone.y0 + 8);
-  return { x, y: y0 + Math.random() * Math.max(1, y1 - y0) };
+  // One random point in a visible strip (existing logic).
+  const sample = () => {
+    const total = usable.reduce((a, z) => a + (z.y1 - z.y0), 0);
+    let roll = Math.random() * total;
+    let zone = usable[0];
+    for (const z of usable) { roll -= (z.y1 - z.y0); if (roll <= 0) { zone = z; break; } }
+    const m = 48; // >= max demo radius (42) + a little air
+    const x = m + Math.random() * Math.max(1, width - 2 * m);
+    const y0 = Math.min(zone.y0 + m, zone.y1 - 8);
+    const y1 = Math.max(zone.y1 - m, zone.y0 + 8);
+    return { x, y: y0 + Math.random() * Math.max(1, y1 - y0) };
+  };
+  // No-overlap: the new demo target's center must clear every live
+  // target by (d1+d2)/2 + 4px. Candidate diameter is the max demo
+  // diameter (84) — conservative. Up to 8 samples, first clear wins,
+  // otherwise the sample farthest from its nearest neighbour.
+  const d = 84;
+  const others = [...targets.values()].map((t) => ({ x: t.x, y: t.y, d: t.diameter }));
+  let best = null, bestGap = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    const p = sample();
+    if (!p) continue;
+    const g = clearanceAt(p.x, p.y, d, others);
+    if (g >= 0) return p;
+    if (g > bestGap) { bestGap = g; best = p; }
+  }
+  return best;
 }
 
 function spawnDemoTarget() {
@@ -634,6 +661,8 @@ function demoFrame() {
     rec.el.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
     rec.el.style.opacity = ageFrac > 0.8 ? String(1 - (ageFrac - 0.8) * 4) : '1';
   }
+  // Clamping into strips can nudge two demo targets together — push apart.
+  separateTargets();
   // Never drop below 2 visible demo targets: two targets can expire on
   // the same frame, so top up here, not only on the 700 ms timer.
   let alive = 0;
@@ -672,12 +701,13 @@ function hitTarget(rec) {
     stats.shots++;
     stats.bombs++;
     stats.combo = 0;
-    stats.score = Math.max(0, stats.score - BOMB_PENALTY);
+    const lost = stats.score - Math.floor(stats.score / 2); // bomb halves your score
+    stats.score = Math.floor(stats.score / 2);
     rec.el.classList.add('hit-pop');
     rec.el.style.pointerEvents = 'none';
     setTimeout(() => rec.el.remove(), 230);
     targets.delete(rec.id);
-    popup(rec.x, rec.y - rec.diameter / 2 - 8, `-${BOMB_PENALTY}`, 'bomb');
+    if (lost > 0) popup(rec.x, rec.y - rec.diameter / 2 - 8, `-${lost}`, 'bomb');
     arena.classList.add('bomb-flash');
     setTimeout(() => arena.classList.remove('bomb-flash'), 260);
     sound.bomb();
@@ -687,11 +717,11 @@ function hitTarget(rec) {
     if (isEndless()) {
       if (shieldUp) {
         shieldUp = false;
-        popup(rec.x, rec.y - 40, '护盾挡住了！', 'shield');
+        popup(rec.x, rec.y + rec.diameter / 2 + 16, '护盾挡住了！', 'shield');
         sound.shield();
       } else {
         lives--;
-        popup(rec.x, rec.y - 40, '-1 命', 'bomb');
+        popup(rec.x, rec.y + rec.diameter / 2 + 16, '-1 命', 'bomb');
         if (lives <= 0) {
           updateHud();
           endRound('bomb');
@@ -960,6 +990,34 @@ function fireSurprise() {
 }
 
 // ---------- game loop ----------
+/** Keep live targets from drifting into each other. After every frame's
+ * movement, push overlapping pairs apart along their center line, each
+ * by half the overlap. Uses spawn diameters (conservative — visuals
+ * shrink with age). Purely positional: no change to spawn rate,
+ * lifetime, drift speed, or scoring. With n <= ~10 targets the pair
+ * scan is trivial. Called once per frame in play and on the attract
+ * screen; per-frame drift is < 1 px, so pushes stay tiny and targets
+ * never visibly jump. */
+function separateTargets() {
+  const list = [...targets.values()];
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy);
+      const min = (a.diameter + b.diameter) / 2 + 4;
+      if (dist >= min) continue;
+      let nx = 1, ny = 0;
+      if (dist > 0.01) { nx = dx / dist; ny = dy / dist; }
+      const push = (min - dist) / 2;
+      a.x -= nx * push; a.y -= ny * push;
+      b.x += nx * push; b.y += ny * push;
+      a.el.style.left = `${a.x}px`; a.el.style.top = `${a.y}px`;
+      b.el.style.left = `${b.x}px`; b.el.style.top = `${b.y}px`;
+    }
+  }
+}
+
 function frame() {
   if (state !== 'playing') return;
   const t = now();
@@ -1110,6 +1168,9 @@ function frame() {
     rec.el.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
     rec.el.style.opacity = ageFrac > 0.8 ? String(1 - (ageFrac - 0.8) * 4) : '1';
   }
+
+  // Drift can carry two targets into each other — gently push them apart.
+  separateTargets();
 
   updateHud();
   if (rem <= 0) { endRound(); return; }
