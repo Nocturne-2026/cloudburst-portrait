@@ -14,6 +14,16 @@ export const COMBO_CAP = 5; // multiplier caps at x5
 export const COMBO_WINDOW_MS = 2500; // the chain fades if no hit lands within 2.5s
 export const GOLDEN_BAR_CHANCE = 0.30; // golden orbs are only tried on bar starts (~7.5% of spawns)
 export const FLICK_EVERY = 6; // every 6th spawn is a long flick target
+// Regular-stream bombs (2026-12-26): a full 90 s round must spawn
+// 15-20 bombs total. The special-prop roll only yields ~3/round and
+// caps at ~10 even at 100% bomb weight, so the regular beat stream
+// also rolls bombs: after the golden/flick checks, a would-be 'normal'
+// becomes a bomb with this probability. Calibrated by simulation
+// (200 rounds each, /tmp/cb-bomb-sim.mjs): p = 0.09 gives mean 18.04
+// (seeds 1000-1199) and 17.84 (seeds 5000-5199); median 18, p25 15,
+// p75 21; non-bomb share stays >= 0.87. 90 s mode only — endless and
+// the attract demo pass bombChance 0 (see spawnTarget in main.js).
+export const REGULAR_BOMB_CHANCE = 0.09;
 // Flick targets spawn at the far corners from the last hit — a real
 // cross-arena flick, and always geometrically possible (a fixed fraction of
 // the arena diagonal is not: from the center of a 16:9 arena no point is 55%
@@ -330,11 +340,15 @@ export function pickSpawn({ width, height, margin, top = 0, kind, lastHit, d = 0
 
 /**
  * Decide the kind of the next beat-spawn. Golden orbs are only tried on
- * bar starts (every 4th beat), so they land on the downbeat.
+ * bar starts (every 4th beat), so they land on the downbeat. `bombChance`
+ * is the regular-stream bomb probability (90 s mode only): after the
+ * golden/flick checks, a would-be 'normal' becomes a bomb — golden and
+ * flick rates are untouched, bombs only displace plain normal targets.
  */
-export function nextKind(spawnCount, { isBarStart = false } = {}, rand = Math.random) {
+export function nextKind(spawnCount, { isBarStart = false, bombChance = 0 } = {}, rand = Math.random) {
   if (isBarStart && rand() < GOLDEN_BAR_CHANCE) return 'golden';
   if ((spawnCount + 1) % FLICK_EVERY === 0) return 'flick';
+  if (bombChance > 0 && rand() < bombChance) return 'bomb';
   return 'normal';
 }
 

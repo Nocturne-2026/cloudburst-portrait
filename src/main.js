@@ -34,6 +34,7 @@ import {
   mulberry32, seedFromDate, dailyLabel,
   targetLifetimeMs, targetSizePx,
   scoreHit, comboMultiplier, pickSpawn, clearanceAt, nextKind, nextSpecial, isBuffKind,
+  REGULAR_BOMB_CHANCE,
 } from './targets.js';
 import { getBoard, bestScore, qualifies, addEntry, boardHTML, getEndlessBest, saveEndlessBest } from './leaderboard.js';
 
@@ -426,7 +427,13 @@ function spawnTarget(kindOverride = null, posOverride = null) {
   // music's beat, anchored at round start.
   const musicBeat = Math.floor(sound.beatsElapsed());
   const isBarStart = musicBeat % 4 === 0;
-  let kind = kindOverride || nextKind(spawnCount, { isBarStart }, rng);
+  // Regular-stream bombs (90 s mode, in-round only): the attract demo
+  // and endless mode never roll them, and the post-boss breather stays
+  // bomb-free (breatherUntil is checked here, not in nextKind, because
+  // the special-roll bombs are suppressed separately in maybeSpawnSpecial).
+  const regularBombChance = (!isEndless() && state !== 'attract' && breatherUntil <= now())
+    ? REGULAR_BOMB_CHANCE : 0;
+  let kind = kindOverride || nextKind(spawnCount, { isBarStart, bombChance: regularBombChance }, rng);
   // v5 breather: for 5 s after a boss break the beat stream is golden orbs
   // only (a release window). Bombs are suppressed separately, in the
   // special-prop roll. Bosses, buffs and explicit overrides are untouched.
