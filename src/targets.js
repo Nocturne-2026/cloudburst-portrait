@@ -34,7 +34,7 @@ export const SPECIAL_EVERY_BEATS_MIN = 14; // a special prop every 7-11 s
 export const SPECIAL_EVERY_BEATS_SPREAD = 8;
 
 // ---- bomb targets (idea 2) ----
-export const BOMB_PENALTY = 150; // points lost + combo broken on a bomb click
+export const BOMB_PENALTY = 5000; // points lost + combo broken on a bomb click
 
 // ---- boss target + chain lightning (ideas 6-7) ----
 export const BOSS_HITS = 5; // hits to break the storm core

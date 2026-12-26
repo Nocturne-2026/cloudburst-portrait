@@ -81,6 +81,17 @@ let lastTickSecond = -1;
 let autoResetTimer = 0;
 let autoResetAt = 0;
 
+// Results-screen input lock (mis-tap guard): when a round ends the player's
+// hand is still tapping at full speed, so every button on the results panel
+// plus the initials input ignores taps for 1.5 s after the panel appears.
+// The CSS class (.locked on #results) is the visible half (pointer-events
+// none + dimmed); the timestamp guard below is the half a tap cannot slip
+// past. Applies to both the 90 s timeout and the endless game-over — both
+// go through showResults(). The 5 s auto-return timer is NOT touched.
+let resultsLockedUntil = 0;
+let resultsLockTimer = 0;
+const resultsLocked = () => Date.now() < resultsLockedUntil;
+
 // v3 state
 let rng = Math.random; // run RNG: Math.random, or mulberry32(seed) in daily mode
 let mode = 'random'; // 'random' | 'daily' | 'endless'
@@ -1369,10 +1380,26 @@ function showResults(cause = null) {
     show(initialsRow);
     const input = $('#initials');
     input.value = '';
-    setTimeout(() => input.focus(), 300);
+    // Focus only after the 1.5 s input lock lifts — focusing at 300 ms
+    // would pop the keyboard up while the player's hand is still tapping.
+    setTimeout(() => { if (state === 'results') input.focus(); }, 1600);
   } else hide(initialsRow);
 
   show(resultsEl);
+
+  // Arm the 1.5 s input lock: buttons + initials input ignore taps until
+  // it lifts (see the .locked CSS rule and the resultsLocked() guards on
+  // the four button handlers).
+  resultsLockedUntil = Date.now() + 1500;
+  resultsEl.classList.add('locked');
+  const initialsInput = $('#initials');
+  initialsInput.disabled = true;
+  clearTimeout(resultsLockTimer);
+  resultsLockTimer = setTimeout(() => {
+    resultsEl.classList.remove('locked');
+    initialsInput.disabled = false;
+  }, 1500);
+
   updateHud();
 
   // booth behavior: drift back to the attract screen if nobody touches it
@@ -1570,8 +1597,8 @@ $('#tutorial-go-btn').addEventListener('click', () => {
   hide($('#tutorial'));
   startCountdown();
 });
-$('#again-btn').addEventListener('click', () => { sound.click(); clearTimeout(autoResetTimer); startCountdown(); });
-$('#menu-btn').addEventListener('click', () => { sound.click(); toAttract(); });
+$('#again-btn').addEventListener('click', () => { if (resultsLocked()) return; sound.click(); clearTimeout(autoResetTimer); startCountdown(); });
+$('#menu-btn').addEventListener('click', () => { if (resultsLocked()) return; sound.click(); toAttract(); });
 $('#resume-btn').addEventListener('click', () => { sound.click(); togglePause(); });
 // Pause menu must never be a dead end (audit): resume, restart, menu,
 // and a sound switch all live here.
@@ -1599,6 +1626,7 @@ $('#board-btn').addEventListener('click', () => {
 });
 $('#board-close-btn').addEventListener('click', () => { sound.click(); hide(boardOverlay); });
 $('#save-score-btn').addEventListener('click', () => {
+  if (resultsLocked()) return;
   const input = $('#initials');
   const name = (input.value.trim() || '我').toUpperCase().slice(0, 3);
   const rank = addEntry({
@@ -1617,6 +1645,7 @@ $('#save-score-btn').addEventListener('click', () => {
 // Share card: the tap must always answer (audit) — a visible toast on
 // success AND on failure, never silence.
 $('#share-btn').addEventListener('click', () => {
+  if (resultsLocked()) return;
   sound.click();
   let url = null;
   try { url = buildShareCard(); } catch { url = null; }
@@ -1688,6 +1717,7 @@ document.addEventListener('visibilitychange', () => {
 // They are not dead code — see docs/methodology.md.
 window.__cloudburst = {
   get state() { return state; },
+  get resultsLocked() { return resultsLocked(); },
   get stats() { return stats; },
   get targets() { return [...targets.values()].map((t) => ({ id: t.id, kind: t.kind, x: t.x, y: t.y, d: t.diameter, life: t.lifetime })); },
   get spawnStats() { return { ...spawnStats }; },

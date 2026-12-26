@@ -443,6 +443,15 @@ body {
 
 #auto-reset-note { margin-top: 14px; font-size: 13px; color: var(--ink-dim); min-height: 16px; }
 
+/* Results-screen input lock (mis-tap guard, JS-armed in showResults):
+ * for 1.5 s after the panel appears, every button and the initials input
+ * inside it ignores taps and reads as visibly inactive. The JS timestamp
+ * guard (resultsLocked()) is the backstop — this class is the half the
+ * player can see. */
+#results.locked .panel button,
+#results.locked .panel input,
+#results.locked .panel label { pointer-events: none; opacity: 0.5; }
+
 /* Short screens (the 1280x720 booth standard): panels must fit without
    scrolling, so the Play / Play-again button is never below the fold. */
 @media (max-height: 780px) {
@@ -1056,7 +1065,14 @@ body {
   #pause-veil .ghost-btn { display: block; width: 100%; margin-left: 0; }
 
   /* ---------- results: the whole card fits 844px with no scrolling ---------- */
-  #final-score { font-size: 48px; }
+  /* Centered exactly like the attract panel: same fixed container (top
+   * bar's bottom edge to the screen bottom) and no 60px Douyin-strip
+   * reserve (margin-right: 0), so the left/right gaps match the main
+   * menu's 42px. The panel must never scroll: overflow-y is forced
+   * visible here, and the content below is shrunk to fit 844px. */
+  #results { position: fixed; top: 48px; left: 0; right: 0; bottom: 0; }
+  #results .panel { margin-right: 0; overflow-y: visible; }
+  #final-score { font-size: 44px; }
   #results-tier { font-size: 22px; }
   #results-clear { font-size: 14px; }
   #results-rank { font-size: 14px; line-height: 1.5; }
@@ -1072,7 +1088,7 @@ body {
   /* The full board lives one tap away in the top bar; hiding it here is
    * what keeps 再来一局 / 分享成绩卡 / 主菜单 on the first screen. */
   #results-board { display: none; }
-  .results-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .results-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .results-buttons .big-btn, .results-buttons .ghost-btn {
     flex: 1 1 0; min-width: 0; display: block; width: auto;
     margin: 0; padding: 12px 4px; font-size: 14px;
@@ -1084,7 +1100,7 @@ body {
    * inline button next to the initials input, not a full-width gold slab. */
   #initials-row #save-score-btn { flex: 0 0 auto; width: auto; padding: 12px 22px; font-size: 16px; }
   #share-btn { margin-left: 0; }
-  #initials-row { flex-wrap: wrap; }
+  #initials-row { flex-wrap: wrap; margin-top: 14px; }
   #auto-reset-note { font-size: 12px; }
 
   /* ---------- toast ---------- */
