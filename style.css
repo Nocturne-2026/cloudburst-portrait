@@ -970,7 +970,10 @@ body {
 
   /* ---------- overlays: panels stay left of the 60px strip ---------- */
   /* margin-right pulls the centered panel 30px left, so its right edge
-   * lands at 318px on a 390px screen — clear of the 330px strip line. */
+   * lands at 318px on a 390px screen — clear of the 330px strip line.
+   * Applies to results / pause / tutorial panels. The ATTRACT panel
+   * is exempted (see #attract .panel below): per user instruction it
+   * centers on the full screen width with no strip reserve. */
   .panel {
     width: min(calc(100vw - 84px), 640px);
     margin-right: 60px;
@@ -982,11 +985,18 @@ body {
   /* Center on the VISIBLE viewport, not the arena: the arena starts 48px
    * below the top bar (footer hidden on phones), so arena-centering puts
    * the panel ~24px too low on a 390x844 phone. position:fixed anchors
-   * to the visual viewport — the Douyin container has no browser chrome,
-   * so this is the screen's exact middle. Horizontal placement is
-   * unchanged: the panel's 60px right margin still keeps it clear of
-   * the Douyin button strip. */
-  #attract { position: fixed; inset: 0; background: transparent; backdrop-filter: none; }
+   * to the visual viewport — the Douyin container has no browser chrome.
+   * Vertical (per user instruction): center in the screen area the eye
+   * sees — top edge at the top bar's bottom (48px), so the gap above the
+   * panel (to the top bar) equals the gap below it (to the screen bottom).
+   * The 24px shift is NOT hardcoded: flex centering inside this
+   * 48px-to-bottom box keeps the gaps equal for any panel height.
+   * Horizontal: per user instruction the attract panel does NOT reserve
+   * the 60px Douyin strip — it centers on the full screen width
+   * (margin-right: 0 overrides .panel above). Targets, HUD, chips and
+   * banners still keep the strip rule. */
+  #attract { position: fixed; top: 48px; left: 0; right: 0; bottom: 0; background: transparent; backdrop-filter: none; }
+  #attract .panel { margin-right: 0; }
   #emblem { width: 64px; height: 64px; }
   .panel h2 { font-size: 26px; }
   .howto-short { margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--ink); }
