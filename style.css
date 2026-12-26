@@ -979,7 +979,14 @@ body {
   }
 
   /* ---------- attract: live arena behind, panel compact ---------- */
-  #attract { background: transparent; backdrop-filter: none; }
+  /* Center on the VISIBLE viewport, not the arena: the arena starts 48px
+   * below the top bar (footer hidden on phones), so arena-centering puts
+   * the panel ~24px too low on a 390x844 phone. position:fixed anchors
+   * to the visual viewport — the Douyin container has no browser chrome,
+   * so this is the screen's exact middle. Horizontal placement is
+   * unchanged: the panel's 60px right margin still keeps it clear of
+   * the Douyin button strip. */
+  #attract { position: fixed; inset: 0; background: transparent; backdrop-filter: none; }
   #emblem { width: 64px; height: 64px; }
   .panel h2 { font-size: 26px; }
   .howto-short { margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--ink); }
