@@ -216,15 +216,19 @@ function updateHud() {
     $('#rank-fill').style.width = tier >= ranks.length - 1
       ? '100%'
       : `${Math.min(100, ((stats.score - ranks[tier].min) / (ranks[tier + 1].min - ranks[tier].min)) * 100)}%`;
-    $('#rank-next').textContent = gap > 0 ? `离下一级 ${gap.toLocaleString()} 分` : '已是最高段位';
-    if (isEndless()) {
-      const eb = getEndlessBest();
-      $('#rank-beat').textContent = eb ? `无尽最佳 ${eb.score.toLocaleString()} 分` : '无尽首战';
-    } else {
-      const board = getBoard();
-      const beaten = board.filter((e) => stats.score > e.score).length;
-      $('#rank-beat').textContent = board.length
-        ? `已超越本机 ${beaten}/${board.length} 名` : '本机首战';
+    const rankNextEl = $('#rank-next');
+    if (rankNextEl) rankNextEl.textContent = gap > 0 ? `离下一级 ${gap.toLocaleString()} 分` : '已是最高段位';
+    const rankBeatEl = $('#rank-beat');
+    if (rankBeatEl) {
+      if (isEndless()) {
+        const eb = getEndlessBest();
+        rankBeatEl.textContent = eb ? `无尽最佳 ${eb.score.toLocaleString()} 分` : '无尽首战';
+      } else {
+        const board = getBoard();
+        const beaten = board.filter((e) => stats.score > e.score).length;
+        rankBeatEl.textContent = board.length
+          ? `已超越本机 ${beaten}/${board.length} 名` : '本机首战';
+      }
     }
   }
   // Buff chips with live countdowns.
@@ -390,6 +394,16 @@ function bolt(x1, y1, x2, y2) {
 }
 
 // ---------- targets ----------
+/** Bottom edge of the in-arena HUD in field coords (0 when the HUD is
+ * hidden, e.g. on the attract screen). The spawn zone and the drift
+ * clamp both read it live, so they stay correct if the HUD shrinks. */
+function hudFloorPx() {
+  if (!hud || hud.hidden) return 0;
+  const hr = hud.getBoundingClientRect();
+  const fr = field.getBoundingClientRect();
+  return Math.max(0, hr.bottom - fr.top);
+}
+
 function spawnTarget(kindOverride = null, posOverride = null) {
   const rect = field.getBoundingClientRect();
   const surge = remaining() <= SURGE_SECONDS;
@@ -407,9 +421,15 @@ function spawnTarget(kindOverride = null, posOverride = null) {
   // special-prop roll. Bosses, buffs and explicit overrides are untouched.
   if (breatherUntil > now() && (kind === 'normal' || kind === 'flick')) kind = 'golden';
   const margin = kind === 'boss' ? 90 : 60;
+  // Spawn floor: the HUD's bottom edge in field coords, plus room for
+  // the target's radius so no target's edge ever slides under a HUD
+  // card. Boss needs more: its countdown ring sticks 44px above it
+  // (36px ring + 8px gap), so the core spawns a full ring-height lower.
+  const floor = hudFloorPx();
+  const topMin = floor > 0 ? floor + (kind === 'boss' ? 122 : 60) : margin;
   const pos = posOverride || pickSpawn({
     width: rect.width - SAFE_RIGHT_PX, height: rect.height, margin,
-    kind, lastHit: stats.lastHitPos, rand: rng,
+    top: topMin, kind, lastHit: stats.lastHitPos, rand: rng,
   });
   // Frenzy: new targets spawn bigger and slower.
   let diameter = targetSizePx(kind, rng);
@@ -917,10 +937,12 @@ function fireSurprise() {
   banner('金雨突袭！5 颗金球', 'surprise');
   sound.golden();
   const rect = field.getBoundingClientRect();
+  // Golden orbs are 52px wide: keep the whole orb below the HUD.
+  const y0 = Math.max(120, hudFloorPx() + 34);
   for (let i = 0; i < SURPRISE_GOLD; i++) {
     spawnTarget('golden', {
       x: 120 + rng() * (rect.width - SAFE_RIGHT_PX - 240),
-      y: 120 + rng() * (rect.height - 240),
+      y: y0 + rng() * Math.max(1, rect.height - 120 - y0),
     });
   }
   updateHud();
@@ -1020,6 +1042,7 @@ function frame() {
 
   // age + shrink + drift targets
   const rect = field.getBoundingClientRect();
+  const floor = hudFloorPx(); // read once per frame; the drift clamp uses it below
   const frozen = buffActive('freeze');
   for (const rec of [...targets.values()]) {
     // Freeze buff: time stops for the targets — push their birth forward
@@ -1060,11 +1083,15 @@ function frame() {
       rec.x += (rec.vx * 16) / 1000;
       rec.y += (rec.vy * 16) / 1000;
       const m = rec.diameter / 2 + 8;
+      // Never drift under the HUD: the floor is the HUD's bottom edge
+      // plus the target's own radius. The boss countdown ring sticks
+      // 44px above the core, so the boss gets the full ring height.
+      const minY = floor > 0 ? floor + (rec.kind === 'boss' ? 122 : m) : m;
       const maxX = rect.width - SAFE_RIGHT_PX - m; // never drift into the right strip
       if (rec.x < m || rec.x > maxX) rec.vx *= -1;
-      if (rec.y < m || rec.y > rect.height - m) rec.vy *= -1;
+      if (rec.y < minY || rec.y > rect.height - m) rec.vy *= -1;
       rec.x = Math.max(m, Math.min(maxX, rec.x));
-      rec.y = Math.max(m, Math.min(rect.height - m, rec.y));
+      rec.y = Math.max(minY, Math.min(rect.height - m, rec.y));
       rec.el.style.left = `${rec.x}px`;
       rec.el.style.top = `${rec.y}px`;
     }

@@ -911,32 +911,53 @@ body {
   /* Top bar: slimmer, same controls. */
   #topbar { height: 48px; flex-basis: 48px; }
 
-  /* ---------- HUD: three rows, all left of the 60px strip ---------- */
+  /* ---------- HUD: two rows, all left of the 60px strip ----------
+   * Was three rows (~165px tall): pause+time / score+combo+acc /
+   * rank + “离下一级 X 分” + “本机首战”. Now two rows (~105px):
+   * the rank line joins the stats strip, and the two low-value texts
+   * are gone from the HUD — both still show on the results screen
+   * (#results-rank). Lives (endless only) ride in row 1 next to the
+   * time bar, so endless stays two rows too. */
   #hud {
     top: 8px; left: 8px; right: 72px; /* 60px Douyin strip + 12px gap */
-    gap: 8px;
+    gap: 6px;
   }
-  /* Pause first, top-left, 48px — a thumb reaches it without stretching. */
+  /* Row 1: pause (48px, thumb-sized) + time bar + time number. */
   #pause-btn { order: 1; width: 48px; height: 48px; font-size: 18px; }
-  #time-wrap { order: 2; flex: 1 1 calc(100% - 56px); }
+  #time-wrap { order: 2; flex: 1 1 auto; min-width: 0; }
+  #time-left { font-size: 22px; min-width: 36px; }
+  /* Lives chip (endless only): inline in row 1, hearts only — the
+   * “生命” label is dropped here, hearts read on their own. */
+  #lives-wrap {
+    order: 3; flex: 0 0 auto;
+    flex-direction: row; align-items: center; gap: 2px;
+    padding: 4px 8px; min-width: 0;
+  }
+  #lives-label { display: none; }
+  #lives { font-size: 16px; letter-spacing: 1px; }
+  /* Row 2: one stats strip — score / combo / hit rate / rank.
+   * Score gets the widest share (6-digit values), rank next
+   * (4-char tier name + progress bar). */
   #hud-stats {
-    order: 3; display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: 8px;
+    order: 4; display: flex; flex-wrap: nowrap; flex: 1 1 100%; gap: 6px;
   }
-  #score-wrap, #combo-wrap, #acc-wrap, #lives-wrap {
-    flex: 1 1 30%; min-width: 0; padding: 3px 6px; align-items: center;
+  #score-wrap { flex: 1.4 1 0; }
+  #combo-wrap { flex: 1 1 0; }
+  #acc-wrap { flex: 1 1 0; }
+  #rank-wrap { flex: 1.2 1 0; }
+  #score-wrap, #combo-wrap, #acc-wrap, #rank-wrap {
+    min-width: 0; padding: 3px 6px; align-items: center;
+    flex-direction: column;
   }
-  /* Rank gets its own row: name + bar + "离下一级 X 分" always visible,
-   * so the tier line and the live progress are transparent (audit 9). */
-  #rank-wrap {
-    flex: 1 1 100%; min-width: 0;
-    flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px;
-    padding: 4px 10px;
-  }
-  #rank-name { font-size: 15px; }
-  #rank-bar { flex: 1 1 80px; min-width: 80px; }
-  #rank-next, #rank-beat { display: inline; font-size: 11px; }
+  #score-label, #combo-label, #acc-label, #rank-label { font-size: 9px; letter-spacing: 1px; }
+  #score { font-size: 17px; }
+  #combo { font-size: 16px; }
+  #acc { font-size: 16px; }
+  #rank-name { font-size: 13px; }
+  #rank-bar { width: 100%; }
+  #combo-bar { width: 100%; }
   /* Audit 14: HUD cells are (near-)opaque in portrait, so a target
-   * drifting behind the rank card can never read as a smear on it. */
+   * drifting behind a card can never read as a smear on it. */
   #score-wrap, #combo-wrap, #acc-wrap, #lives-wrap, #rank-wrap {
     background: rgba(4, 20, 28, 0.92);
   }
@@ -945,16 +966,23 @@ body {
   #rank-bar, #combo-bar { overflow: hidden; background-clip: padding-box; }
   #rank-fill, #combo-fill { border-radius: 2px; }
 
-  /* Floating rows sit below the three-row HUD. */
-  #chips { top: 168px; left: 12px; right: auto; }
-  #daily-badge { top: 168px; left: 12px; }
+  /* Floating rows sit below the two-row HUD. */
+  #chips { top: 116px; left: 12px; right: auto; }
+  #daily-badge { top: 116px; left: 12px; }
   /* Boss bar: full width of the safe area, taller and unmissable. */
   #boss-wrap {
-    top: 168px; left: 12px; transform: none;
+    top: 116px; left: 12px; transform: none;
     width: calc(100vw - 84px);
   }
   #boss-hp-text { font-size: 16px; }
   #boss-hp-bar { height: 16px; border-radius: 8px; }
+
+  /* Top bar: drop the tagline and shrink the mark — the bar stays
+   * 48px tall so the buttons keep a 44px touch target, but with
+   * less noise the arena reads bigger. */
+  #tagline { display: none; }
+  #brand-mark { width: 32px; height: 32px; }
+  #brand h1 { font-size: 20px; }
 
   /* Banner: centered on the safe area, wraps instead of clipping. */
   #banner {

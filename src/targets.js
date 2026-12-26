@@ -238,8 +238,8 @@ export function comboMultiplier(combo) {
  * For flick targets, keep sampling until the point is far enough from the
  * last hit — or give up after 24 tries and take the farthest found.
  */
-export function pickSpawn({ width, height, margin, kind, lastHit, rand = Math.random }) {
-  const x0 = margin, y0 = margin;
+export function pickSpawn({ width, height, margin, top = 0, kind, lastHit, rand = Math.random }) {
+  const x0 = margin, y0 = Math.max(margin, top);
   const x1 = Math.max(x0 + 1, width - margin), y1 = Math.max(y0 + 1, height - margin);
   if (kind !== 'flick' || !lastHit) {
     return { x: x0 + rand() * (x1 - x0), y: y0 + rand() * (y1 - y0) };
