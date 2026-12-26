@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>CLOUDBURST 打靶音乐游戏</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <div id="brand">
+      <img id="brand-mark" src="art/storm-emblem.jpg" alt="" width="40" height="40">
+      <h1>CLOUDBURST</h1>
+      <span id="tagline">90 秒打靶 · 踩点音乐</span>
+    </div>
+    <div id="topbar-right">
+      <button id="sound-btn" title="声音开 / 关" aria-pressed="false">&#128266;</button>
+      <button id="vibrate-btn" title="震动开 / 关" aria-pressed="true">&#128243;</button>
+      <button id="board-btn" title="本机排行榜">排行</button>
+    </div>
+  </header>
+
+  <!-- The arena: one frame, painted sky backdrop, DOM targets on top -->
+  <main id="arena" aria-label="打靶竞技场">
+    <div id="sky"></div>
+    <div id="vignette"></div>
+    <div id="surge-glow"></div>
+    <div id="danger-vignette"></div>
+    <div id="field"></div>
+
+    <!-- HUD -->
+    <div id="hud" hidden>
+      <button id="pause-btn" title="暂停" aria-label="暂停游戏">&#9208;</button>
+      <div id="time-wrap">
+        <div id="time-bar"><div id="time-fill"></div></div>
+        <span id="time-left">90</span>
+      </div>
+      <div id="hud-stats">
+      <div id="lives-wrap" hidden>
+        <span id="lives-label">生命</span>
+        <span id="lives">❤❤❤</span>
+      </div>
+      <div id="score-wrap">
+        <span id="score-label">分数</span>
+        <span id="score">0</span>
+      </div>
+      <div id="combo-wrap">
+        <span id="combo-label">连击</span>
+        <span id="combo">x1.0</span>
+        <div id="combo-bar"><div id="combo-fill"></div></div>
+      </div>
+      <div id="acc-wrap">
+        <span id="acc-label">命中率</span>
+        <span id="acc">—</span>
+      </div>
+      <div id="rank-wrap">
+        <span id="rank-label">段位</span>
+        <span id="rank-name">风暴学徒</span>
+        <div id="rank-bar"><div id="rank-fill"></div></div>
+        <span id="rank-next">离下一级 30,000 分</span>
+        <span id="rank-beat">本机首战</span>
+      </div>
+      </div>
+    </div>
+    <div id="chips"></div>
+    <div id="boss-wrap" hidden>
+      <span id="boss-hp-text">风暴核心 5/5</span>
+      <div id="boss-hp-bar"><div id="boss-hp-fill"></div></div>
+    </div>
+    <div id="daily-badge" hidden></div>
+    <div id="banner"></div>
+    <div id="flash"></div>
+    <svg id="bolts"></svg>
+
+    <!-- floating score popups land here -->
+    <div id="popups"></div>
+
+    <!-- countdown -->
+    <div id="countdown" hidden><span id="count-num">3</span></div>
+
+    <!-- pause -->
+    <div id="pause-veil" class="overlay" hidden>
+      <div class="panel">
+        <h2>已暂停</h2>
+        <p>歇口气，风暴等你。</p>
+        <button id="resume-btn" class="big-btn">继续</button>
+        <button id="restart-btn" class="big-btn">重开本局</button>
+        <button id="pause-menu-btn" class="big-btn">回主菜单</button>
+        <button id="pause-sound-btn" class="ghost-btn">声音：开</button>
+      </div>
+    </div>
+
+    <!-- first-time tutorial: 3 steps, shown once before the first round -->
+    <div id="tutorial" class="overlay" hidden>
+      <div class="panel tutorial-panel">
+        <h2>怎么玩</h2>
+        <ol class="tutorial-steps">
+          <li><b>跟着音乐点靶子</b>：靶子跟着 120 拍的音乐冒出来，踩准节拍点中，得分更高；越小、消失前点中分越高。</li>
+          <li><b>金球 5 倍，千万别点炸弹</b>：金色球值 5 倍分；黑色炸弹带红叉，点中扣 150 分、连击清零。</li>
+          <li><b>踩点加分，连击翻倍</b>：踩在节拍上命中是“完美”，多加 50%；连续命中连击最高 ×5；道具（×2、冻结、狂暴、+3 秒）都值得抢。</li>
+        </ol>
+        <button id="tutorial-go-btn" class="big-btn">知道了，开始</button>
+      </div>
+    </div>
+
+    <!-- attract / title screen: the live arena runs behind this panel -->
+    <div id="attract" class="overlay">
+      <div class="panel attract-panel">
+        <img id="emblem" src="art/storm-emblem.jpg" alt="风暴云与闪电" width="168" height="168">
+        <h2>CLOUDBURST</h2>
+        <p class="sub">你的手速到底有多快？点一下，90 秒见分晓。</p>
+        <p id="attract-hook">90秒，你能打上雷霆大师吗？</p>
+        <p id="attract-best">你的最佳：还没有分数，来打第一局</p>
+        <p id="attract-music">跟着音乐打，踩点有加分</p>
+        <p class="howto-short">靶子跟着 120 拍的音乐冒出来，点中得分；踩在节拍上是“完美”多加 50%，连击最高 ×5；金球 5 倍分，别点炸弹。</p>
+        <details id="howto-details" class="howto-details">
+          <summary>玩法详情</summary>
+          <p class="howto">
+          靶子在 <b>90 秒</b>里跟着 <b>120 拍</b>的音乐冒出来，点中就得分，越小、消失前点中分越高。连续命中连击最高 <b>×5</b>，2.5 秒没点中连击就断了。
+          金色风暴球值 <b>5 倍</b>。抢<b>增益道具</b>（×2 得分、冻结、狂暴）叠加起来有大满贯奖励；躲开<b>黑色炸弹</b>（点中扣 150 分、连击清零）。金色时钟加 <b>+3 秒</b>。每 10 连击触发<b>连锁闪电</b>；最后 10 秒会出现<b>风暴核心</b>，点 5 下击碎它。段位从风暴学徒一路升到雷霆大师。
+          <b>无尽模式</b>没有时间限制：3 条命，炸弹扣 1 条命，每 60 秒一个风暴核心，活得越久音乐越快。
+          踩在节拍上命中是<b>“完美”</b>，多加 50%。
+        </p>
+        </details>
+        <button id="play-btn" class="big-btn">点一下开始 · 90 秒</button>
+        <button id="daily-btn" class="big-btn small-btn">每日挑战</button>
+        <button id="endless-btn" class="big-btn small-btn">无尽模式</button>
+        <p id="daily-rule">每日挑战：每天同一套靶子顺序，90 秒，和所有人拼同一天。</p>
+        <p id="daily-best"></p>
+        <p id="endless-best"></p>
+        <p id="rank-lines">段位线：风暴学徒 0 · 云海射手 3 万 · 疾风猎手 8 万 · 雷霆游侠 15 万 · 风暴领主 22 万 · 雷霆大师 30 万（命中率低于 80% 降一级）</p>
+        <div id="attract-board"></div>
+      </div>
+    </div>
+
+    <!-- results screen -->
+    <div id="results" class="overlay" hidden>
+      <div class="panel results-panel">
+        <h2 id="results-title">时间到！</h2>
+        <div id="final-score">0</div>
+        <div id="results-tier"></div>
+        <div id="results-clear"></div>
+        <div id="results-rank"></div>
+        <div id="stats-grid">
+          <div class="stat"><span class="stat-label">命中</span><span class="stat-value" id="stat-hits">0</span></div>
+          <div class="stat"><span class="stat-label">命中率</span><span class="stat-value" id="stat-acc">0%</span></div>
+          <div class="stat"><span class="stat-label">最高连击</span><span class="stat-value" id="stat-combo">x1.0</span></div>
+          <div class="stat"><span class="stat-label">最快甩击</span><span class="stat-value" id="stat-flick">—</span></div>
+          <div class="stat"><span class="stat-label">金球</span><span class="stat-value" id="stat-gold">0</span></div>
+          <div class="stat"><span class="stat-label">每秒得分</span><span class="stat-value" id="stat-sps">0</span></div>
+          <div class="stat"><span class="stat-label">踩中炸弹</span><span class="stat-value" id="stat-bombs">0</span></div>
+          <div class="stat"><span class="stat-label">拾取增益</span><span class="stat-value" id="stat-buffs">0</span></div>
+          <div class="stat"><span class="stat-label">大满贯</span><span class="stat-value" id="stat-jackpots">0</span></div>
+          <div class="stat"><span class="stat-label">连锁闪电</span><span class="stat-value" id="stat-chains">0</span></div>
+          <div class="stat"><span class="stat-label">风暴核心</span><span class="stat-value" id="stat-boss">—</span></div>
+          <div class="stat"><span class="stat-label">争取时间</span><span class="stat-value" id="stat-time">—</span></div>
+          <div class="stat"><span class="stat-label">踩中节拍</span><span class="stat-value" id="stat-beats">0</span></div>
+          <div class="stat"><span class="stat-label">今日最佳</span><span class="stat-value" id="stat-daily">—</span></div>
+          <div class="stat"><span class="stat-label">存活时间</span><span class="stat-value" id="stat-survived">—</span></div>
+          <div class="stat"><span class="stat-label">得分倍率</span><span class="stat-value" id="stat-mult">—</span></div>
+          <div class="stat"><span class="stat-label">击碎核心</span><span class="stat-value" id="stat-bosskills">0</span></div>
+          <div class="stat"><span class="stat-label">拾取护盾</span><span class="stat-value" id="stat-shields">0</span></div>
+          <div class="stat"><span class="stat-label">完美命中</span><span class="stat-value" id="stat-perfects">0</span></div>
+        </div>
+        <div id="initials-row" hidden>
+          <label for="initials">新纪录，留下你的名字：</label>
+          <input id="initials" maxlength="3" autocomplete="off" placeholder="AAA" aria-label="你的名字缩写">
+          <button id="save-score-btn" class="big-btn small">保存</button>
+        </div>
+        <div id="results-board"></div>
+        <div class="results-buttons">
+          <button id="again-btn" class="big-btn">再来一局</button>
+          <button id="share-btn" class="big-btn">分享成绩卡</button>
+          <button id="menu-btn" class="ghost-btn">主菜单</button>
+        </div>
+        <p id="auto-reset-note"></p>
+      </div>
+    </div>
+
+    <!-- leaderboard overlay -->
+    <div id="board-overlay" class="overlay" hidden>
+      <div class="panel">
+        <h2>本机排行榜</h2>
+        <p class="sub">本机最高分 · 无需联网、无需账号</p>
+        <div id="board-list"></div>
+        <button id="board-close-btn" class="big-btn">关闭</button>
+      </div>
+    </div>
+
+    <!-- toast: transient feedback (share saved / failed, etc.) -->
+    <div id="toast" hidden></div>
+  </main>
+
+  <footer id="foot">
+    <span>Cloud9 x JetBrains · 现场小游戏</span>
+    <span id="foot-right">本机最佳：<b id="best-score">—</b></span>
+  </footer>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
